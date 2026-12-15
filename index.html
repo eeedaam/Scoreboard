@@ -1,0 +1,624 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>Score Keeper</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-2: #273449;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --good: #34d399;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --danger: #f87171;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  main {
+    width: 100%;
+    max-width: 480px;
+    padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 1.35rem; margin: 8px 0 4px; }
+  .sub { color: var(--muted); font-size: .9rem; margin: 0 0 16px; }
+  .card {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  label.field { display: block; margin-bottom: 10px; }
+  label.field span { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 4px; }
+  input[type="text"], select {
+    width: 100%;
+    padding: 12px;
+    font-size: 1rem;
+    border-radius: 10px;
+    border: 1px solid #334155;
+    background: var(--card-2);
+    color: var(--text);
+    outline: none;
+  }
+  input[type="text"]:focus, select:focus { border-color: var(--accent); }
+  .name-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .name-row input { flex: 1; }
+  button {
+    font-size: 1rem;
+    padding: 12px 16px;
+    border-radius: 10px;
+    border: none;
+    background: var(--card-2);
+    color: var(--text);
+    cursor: pointer;
+  }
+  button:active { filter: brightness(1.2); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #0b1220;
+    font-weight: 700;
+    width: 100%;
+    padding: 14px;
+    font-size: 1.05rem;
+  }
+  .btn-ghost { background: transparent; border: 1px solid #334155; color: var(--muted); }
+  .btn-danger { color: var(--danger); }
+  .seg {
+    display: flex;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .seg button { flex: 1; background: transparent; border-radius: 0; padding: 12px; }
+  .seg button.on { background: var(--accent); color: #0b1220; font-weight: 700; }
+
+  /* Scoring screen */
+  .turn-banner {
+    text-align: center;
+    margin: 4px 0 12px;
+  }
+  .turn-banner .round { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; }
+  .turn-banner .who { font-size: 1.6rem; font-weight: 800; margin-top: 2px; }
+  .turn-banner .dir { color: var(--muted); font-size: .8rem; margin-top: 2px; }
+  .score-form { display: flex; gap: 8px; }
+  .score-form input {
+    flex: 1;
+    font-size: 1.6rem;
+    text-align: center;
+    padding: 14px;
+    border-radius: 12px;
+    border: 2px solid var(--accent);
+    background: var(--card-2);
+    color: var(--text);
+    outline: none;
+  }
+  .score-form button {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #0b1220;
+    font-weight: 700;
+    border-radius: 12px;
+    padding: 0 22px;
+  }
+  .quick { display: flex; gap: 8px; margin-top: 10px; }
+  .quick button { flex: 1; padding: 10px 0; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; padding: 4px 8px; }
+  td { padding: 10px 8px; border-top: 1px solid #334155; font-size: 1rem; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  #totalsBody tr { cursor: pointer; }
+  tr.leader td { color: var(--good); font-weight: 700; }
+  tr.now td { background: rgba(56, 189, 248, .12); }
+  .badge {
+    display: inline-block;
+    min-width: 22px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--card-2);
+    color: var(--muted);
+    font-size: .8rem;
+    text-align: center;
+  }
+  .hint { color: var(--muted); font-size: .78rem; text-align: center; margin: 10px 0 0; }
+  .actions { display: flex; gap: 8px; margin-top: 4px; }
+  .actions button { flex: 1; font-size: .9rem; padding: 10px 4px; }
+  .actions button:disabled { opacity: .4; }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    background: #334155;
+    color: var(--text);
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: .9rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s;
+    z-index: 10;
+  }
+  .toast.show { opacity: 1; }
+  .hidden { display: none !important; }
+  .winner { text-align: center; }
+  .winner .name { font-size: 1.8rem; font-weight: 800; color: var(--good); }
+  .winner .score { color: var(--muted); margin-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <!-- Setup -->
+  <section id="setup">
+    <h1>🎯 Score Keeper</h1>
+    <p class="sub">Enter players, pick who starts, then just type scores.</p>
+
+    <div class="card">
+      <label class="field"><span>Players</span></label>
+      <div id="nameList"></div>
+      <button id="addPlayer" class="btn-ghost" style="width:100%">+ Add player</button>
+    </div>
+
+    <div class="card">
+      <label class="field">
+        <span>First player</span>
+        <select id="firstPlayer"></select>
+      </label>
+      <label class="field">
+        <span>Turn direction</span>
+        <div class="seg" id="dirSeg">
+          <button data-dir="down" class="on">⬇ Down the list</button>
+          <button data-dir="up">⬆ Up the list</button>
+        </div>
+      </label>
+    </div>
+
+    <button id="startGame" class="btn-primary">Start game</button>
+    <div id="resumeWrap" class="hidden" style="margin-top:10px">
+      <button id="resumeGame" class="btn-ghost" style="width:100%">↩ Resume saved game</button>
+    </div>
+  </section>
+
+  <!-- Scoring -->
+  <section id="game" class="hidden">
+    <div class="turn-banner">
+      <div class="round" id="roundLabel">Round 1</div>
+      <div class="who" id="currentName">—</div>
+      <div class="dir" id="dirLabel"></div>
+    </div>
+
+    <div class="card">
+      <form class="score-form" id="scoreForm">
+        <input id="scoreInput" type="text" inputmode="decimal" autocomplete="off"
+               enterkeyhint="go" placeholder="score" aria-label="Score" />
+        <button type="submit">Enter</button>
+      </form>
+      <div class="quick">
+        <button type="button" data-delta="1">+1</button>
+        <button type="button" data-delta="5">+5</button>
+        <button type="button" data-delta="10">+10</button>
+        <button type="button" data-delta="-1">-1</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th>Player</th><th class="num" style="text-align:right">Total</th></tr>
+        </thead>
+        <tbody id="totalsBody"></tbody>
+      </table>
+      <p class="hint">Tap a player to enter or correct their score.</p>
+    </div>
+
+    <div class="actions">
+      <button id="undoBtn">↩ Undo</button>
+      <button id="redoBtn" disabled>↪ Redo</button>
+      <button id="endBtn" class="btn-danger">End game</button>
+    </div>
+    <div class="actions">
+      <button id="newGameBtn" class="btn-ghost" style="flex:1">New game</button>
+    </div>
+  </section>
+
+  <!-- Game over -->
+  <section id="over" class="hidden">
+    <h1 style="text-align:center">🏁 Game over</h1>
+    <div class="card winner" id="winnerCard"></div>
+    <div class="card">
+      <table>
+        <thead><tr><th>#</th><th>Player</th><th class="num" style="text-align:right">Total</th></tr></thead>
+        <tbody id="finalBody"></tbody>
+      </table>
+    </div>
+    <button id="backBtn" class="btn-ghost" style="width:100%; margin-bottom:10px">↩ Back to game</button>
+    <button id="overNewBtn" class="btn-primary">New game</button>
+  </section>
+
+  <div class="toast" id="toast"></div>
+</main>
+
+<script>
+(function () {
+  var STORE = "scorekeeper.state.v2";
+  var state = null;            // { players: [name], first: idx, dir, rounds: [[v|null per player]] }
+  var cursor = { r: 0, s: 0 }; // r = round, s = seat in turn order
+  var undoStack = [];
+  var redoStack = [];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var screens = { setup: $("setup"), game: $("game"), over: $("over") };
+
+  function show(name) {
+    for (var k in screens) screens[k].classList.toggle("hidden", k !== name);
+  }
+
+  function toast(msg) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove("show"); }, 1400);
+  }
+
+  function save() {
+    if (state) {
+      try { localStorage.setItem(STORE, JSON.stringify({ state: state, cursor: cursor, undo: undoStack, redo: redoStack })); } catch (e) {}
+    } else {
+      try { localStorage.removeItem(STORE); } catch (e) {}
+    }
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) { return null; }
+  }
+
+  /* ---------- Setup screen ---------- */
+  var nameInputs = [];
+
+  function addNameRow(value) {
+    var row = document.createElement("div");
+    row.className = "name-row";
+    var input = document.createElement("input");
+    input.type = "text";
+    input.placeholder = "Player " + (nameInputs.length + 1);
+    input.autocomplete = "off";
+    input.value = value || "";
+    var del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn-ghost btn-danger";
+    del.textContent = "✕";
+    del.setAttribute("aria-label", "Remove player");
+    del.onclick = function () {
+      if (nameInputs.length <= 2) { toast("Need at least 2 players"); return; }
+      row.remove();
+      nameInputs = nameInputs.filter(function (x) { return x !== input; });
+      refreshFirstSelect();
+    };
+    input.addEventListener("input", refreshFirstSelect);
+    row.appendChild(input);
+    row.appendChild(del);
+    $("nameList").appendChild(row);
+    nameInputs.push(input);
+    refreshFirstSelect();
+  }
+
+  function refreshFirstSelect() {
+    var sel = $("firstPlayer");
+    var prev = sel.value;
+    sel.innerHTML = "";
+    nameInputs.forEach(function (input, idx) {
+      var opt = document.createElement("option");
+      opt.value = String(idx);
+      opt.textContent = input.value.trim() || ("Player " + (idx + 1));
+      sel.appendChild(opt);
+    });
+    if (prev && Number(prev) < nameInputs.length) sel.value = prev;
+  }
+
+  var direction = "down";
+  $("dirSeg").addEventListener("click", function (e) {
+    var btn = e.target.closest("button");
+    if (!btn) return;
+    direction = btn.dataset.dir;
+    Array.prototype.forEach.call($("dirSeg").children, function (b) {
+      b.classList.toggle("on", b === btn);
+    });
+  });
+
+  $("addPlayer").onclick = function () {
+    addNameRow("");
+    nameInputs[nameInputs.length - 1].focus();
+  };
+  $("startGame").onclick = function () {
+    var players = nameInputs
+      .map(function (i, idx) { return i.value.trim() || ("Player " + (idx + 1)); })
+      .filter(function (n, idx, arr) { return arr.indexOf(n) === idx; });
+    if (players.length < 2) { toast("Add at least 2 players"); return; }
+    var firstIdx = parseInt($("firstPlayer").value, 10) || 0;
+    var first = Math.min(firstIdx, players.length - 1);
+    state = { players: players, first: first, dir: direction, rounds: [] };
+    cursor = { r: 0, s: 0 };
+    undoStack = [];
+    save();
+    show("game");
+    renderGame();
+  };
+
+  /* ---------- Game helpers ---------- */
+  function order() { // seat -> player index
+    var n = state.players.length, o = [];
+    for (var i = 0; i < n; i++) {
+      o.push((state.first + (state.dir === "down" ? i : n - i)) % n);
+    }
+    return o;
+  }
+
+  function seatOf(playerIdx) { return order().indexOf(playerIdx); }
+
+  function getVal(r, s) { // value at round r, seat s
+    var row = state.rounds[r];
+    if (!row) return null;
+    var v = row[order()[s]];
+    return (v === undefined) ? null : v;
+  }
+
+  function setVal(r, s, v) {
+    if (!state.rounds[r]) state.rounds[r] = new Array(state.players.length).fill(null);
+    state.rounds[r][order()[s]] = v;
+  }
+
+  function totalOf(idx) {
+    var t = 0;
+    state.rounds.forEach(function (row) {
+      if (row && typeof row[idx] === "number") t += row[idx];
+    });
+    return t;
+  }
+
+  function hasAnyEntry() {
+    return state.rounds.some(function (row) {
+      return row && row.some(function (v) { return typeof v === "number"; });
+    });
+  }
+
+  function advance() { // move cursor to next empty seat in turn order
+    var n = state.players.length;
+    var r = cursor.r, s = cursor.s, guard = 0;
+    while (guard++ < 10000) {
+      if (s < n) {
+        if (getVal(r, s) === null) { cursor = { r: r, s: s }; return; }
+        s++;
+      } else {
+        s = 0; r++;
+      }
+    }
+  }
+
+  function commit(value) {
+    var prev = getVal(cursor.r, cursor.s);
+    setVal(cursor.r, cursor.s, value);
+    undoStack.push({ r: cursor.r, s: cursor.s, prev: prev, val: value });
+    redoStack = [];
+    $("scoreInput").value = "";
+    advance();
+    save();
+    renderGame();
+  }
+
+  function selectPlayer(idx) {
+    var s = seatOf(idx);
+    var r;
+    var row = state.rounds[cursor.r];
+    if (row && row[idx] !== null && row[idx] !== undefined) {
+      r = cursor.r; // edit their entry in the current round
+    } else {
+      r = 0; // their first missing slot (skipped hole or current round)
+      var guard = 0;
+      while (getVal(r, s) !== null && guard++ < 1000) r++;
+    }
+    cursor = { r: r, s: s };
+    var v = getVal(r, s);
+    $("scoreInput").value = (v === null) ? "" : String(v);
+    save();
+    renderGame();
+  }
+
+  /* ---------- Game screen ---------- */
+  function renderGame() {
+    var o = order();
+    var n = state.players.length;
+    var playerIdx = o[cursor.s];
+
+    var row = state.rounds[cursor.r];
+    var toGo = 0;
+    for (var i = 0; i < n; i++) {
+      if (!row || row[i] === null || row[i] === undefined) toGo++;
+    }
+    $("roundLabel").textContent = "Round " + (cursor.r + 1) + " · " + toGo + " to go";
+    $("currentName").textContent = state.players[playerIdx];
+    $("dirLabel").textContent = state.dir === "down" ? "↻ clockwise (down the list)" : "↺ counter-clockwise (up the list)";
+
+    var any = hasAnyEntry();
+    var max = -Infinity;
+    state.players.forEach(function (_, i) {
+      var t = totalOf(i);
+      if (t > max) max = t;
+    });
+    var leaders = [];
+    if (any) {
+      state.players.forEach(function (_, i) {
+        if (totalOf(i) === max) leaders.push(i);
+      });
+    }
+
+    var body = $("totalsBody");
+    body.innerHTML = "";
+    o.forEach(function (i, pos) {
+      var tr = document.createElement("tr");
+      if (i === playerIdx) tr.className = "now";
+      else if (leaders.indexOf(i) !== -1) tr.className = "leader";
+      tr.onclick = function () { selectPlayer(i); };
+
+      var tdP = document.createElement("td");
+      var badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = String(pos + 1);
+      tdP.appendChild(badge);
+      tdP.appendChild(document.createTextNode(" " + state.players[i]));
+      if (leaders.indexOf(i) !== -1) tdP.appendChild(document.createTextNode(" 👑"));
+
+      var tdT = document.createElement("td");
+      tdT.className = "num";
+      tdT.textContent = String(totalOf(i));
+
+      tr.appendChild(tdP);
+      tr.appendChild(tdT);
+      body.appendChild(tr);
+    });
+
+    $("redoBtn").disabled = redoStack.length === 0;
+
+    var inp = $("scoreInput");
+    setTimeout(function () { inp.focus(); }, 50);
+  }
+
+  $("scoreForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var raw = $("scoreInput").value.trim();
+    var num = (raw === "") ? 0 : parseFloat(raw);
+    if (isNaN(num)) { toast("Enter a number"); return; }
+    commit(Math.round(num * 100) / 100);
+    if (raw === "") toast("Skipped (0)");
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".quick button"), function (b) {
+    b.addEventListener("click", function () {
+      var inp = $("scoreInput");
+      var cur = parseFloat(inp.value);
+      if (isNaN(cur)) cur = 0;
+      var next = cur + parseFloat(b.dataset.delta);
+      inp.value = String(Math.round(next * 100) / 100);
+      inp.focus();
+    });
+  });
+
+  $("undoBtn").onclick = function () {
+    if (!undoStack.length) { toast("Nothing to undo"); return; }
+    var last = undoStack.pop();
+    setVal(last.r, last.s, (last.prev === undefined) ? null : last.prev);
+    redoStack.push(last);
+    cursor = { r: last.r, s: last.s };
+    save();
+    renderGame();
+    toast("Undone");
+  };
+
+  $("redoBtn").onclick = function () {
+    if (!redoStack.length) return;
+    var act = redoStack.pop();
+    setVal(act.r, act.s, act.val);
+    undoStack.push(act);
+    cursor = { r: act.r, s: act.s };
+    $("scoreInput").value = "";
+    advance();
+    save();
+    renderGame();
+  };
+
+  $("endBtn").onclick = function () {
+    if (!hasAnyEntry()) { toast("No scores entered yet"); return; }
+    renderOver();
+    save();
+  };
+
+  $("backBtn").onclick = function () {
+    show("game");
+    renderGame();
+  };
+
+  function newGame() {
+    state = null;
+    undoStack = [];
+    redoStack = [];
+    save();
+    show("setup");
+    $("resumeWrap").classList.add("hidden");
+  }
+  $("newGameBtn").onclick = newGame;
+  $("overNewBtn").onclick = newGame;
+
+  /* ---------- Over screen ---------- */
+  function renderOver() {
+    var rows = state.players.map(function (name, i) {
+      return { name: name, total: totalOf(i) };
+    }).sort(function (a, b) { return b.total - a.total; });
+
+    var top = rows[0];
+    var winners = rows.filter(function (r) { return r.total === top.total; });
+    var card = $("winnerCard");
+    card.innerHTML = "";
+    var nm = document.createElement("div");
+    nm.className = "name";
+    nm.textContent = winners.length > 1 ? "🤝 Tie!" : "🏆 " + top.name;
+    var sc = document.createElement("div");
+    sc.className = "score";
+    sc.textContent = winners.length > 1
+      ? winners.map(function (w) { return w.name + " (" + w.total + ")"; }).join(" · ")
+      : "wins with " + top.total + " points";
+    card.appendChild(nm);
+    card.appendChild(sc);
+
+    var body = $("finalBody");
+    body.innerHTML = "";
+    rows.forEach(function (r, i) {
+      var tr = document.createElement("tr");
+      if (i === 0) tr.className = "leader";
+      [String(i + 1), r.name, String(r.total)].forEach(function (v, c) {
+        var td = document.createElement("td");
+        if (c === 2) td.className = "num";
+        td.textContent = v;
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    show("over");
+  }
+
+  /* ---------- Init ---------- */
+  addNameRow("");
+  addNameRow("");
+
+  var saved = load();
+  if (saved && saved.state && saved.state.players && saved.state.players.length >= 2) {
+    $("resumeWrap").classList.remove("hidden");
+    $("resumeGame").onclick = function () {
+      state = saved.state;
+      cursor = saved.cursor || { r: 0, s: 0 };
+      undoStack = saved.undo || [];
+      redoStack = saved.redo || [];
+      show("game");
+      renderGame();
+    };
+  }
+})();
+</script>
+</body>
+</html>
