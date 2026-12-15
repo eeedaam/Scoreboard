@@ -563,28 +563,44 @@
     });
 
     $("redoBtn").disabled = redoStack.length === 0;
-
-    var inp = $("scoreInput");
-    setTimeout(function () { inp.focus(); }, 50);
   }
 
   $("scoreForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var raw = $("scoreInput").value.trim();
-    var num = (raw === "") ? 0 : parseFloat(raw);
+    if (raw === "") {
+      // blank Enter: skip an untouched turn (0), or just advance past a quick-scored value
+      if (getVal(cursor.r, cursor.s) === null) {
+        commit(0);
+        toast("Skipped (0)");
+      } else {
+        $("scoreInput").value = "";
+        advance();
+        save();
+        renderGame();
+      }
+      return;
+    }
+    var num = parseFloat(raw);
     if (isNaN(num)) { toast("Enter a number"); return; }
     commit(Math.round(num * 100) / 100);
-    if (raw === "") toast("Skipped (0)");
   });
+
+  function applyQuick(delta) {
+    var prev = getVal(cursor.r, cursor.s);
+    var base = (prev === null) ? 0 : prev;
+    var val = Math.round((base + delta) * 100) / 100;
+    setVal(cursor.r, cursor.s, val);
+    undoStack.push({ r: cursor.r, s: cursor.s, prev: prev, val: val });
+    redoStack = [];
+    $("scoreInput").value = String(val);
+    save();
+    renderGame();
+  }
 
   Array.prototype.forEach.call(document.querySelectorAll("#scoreQuick button"), function (b) {
     b.addEventListener("click", function () {
-      var inp = $("scoreInput");
-      var cur = parseFloat(inp.value);
-      if (isNaN(cur)) cur = 0;
-      var next = cur + parseFloat(b.dataset.delta);
-      inp.value = String(Math.round(next * 100) / 100);
-      inp.focus();
+      applyQuick(parseFloat(b.dataset.delta));
     });
   });
 
