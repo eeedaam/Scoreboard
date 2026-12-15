@@ -68,6 +68,7 @@
     cursor: pointer;
   }
   button:active { filter: brightness(1.2); }
+  button:disabled { opacity: .45; }
   .btn-primary {
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
     color: #0b1220;
@@ -321,6 +322,11 @@
 <script>
 (function () {
   var STORE = "scorekeeper.state.v2";
+  var MAX_PLAYERS = 20;
+  var MAX_SCORE = 1000000;
+  var MAX_TIMER = 21600; // 6 hours in seconds
+  var MAX_UNDO = 200;
+  var MAX_NAME = 20;
   var state = null;            // { players: [name], first: idx, dir, rounds: [[v|null per player]] }
   var cursor = { r: 0, s: 0 }; // r = round, s = seat in turn order
   var undoStack = [];
@@ -378,13 +384,23 @@
       row.remove();
       nameInputs = nameInputs.filter(function (x) { return x !== input; });
       refreshFirstSelect();
+      refreshAddButton();
     };
-    input.addEventListener("input", refreshFirstSelect);
+    input.addEventListener("input", function () {
+      var clean = input.value.replace(/[^A-Za-z ]/g, "").slice(0, MAX_NAME);
+      if (clean !== input.value) input.value = clean;
+      refreshFirstSelect();
+    });
     row.appendChild(input);
     row.appendChild(del);
     $("nameList").appendChild(row);
     nameInputs.push(input);
     refreshFirstSelect();
+    refreshAddButton();
+  }
+
+  function refreshAddButton() {
+    $("addPlayer").disabled = nameInputs.length >= MAX_PLAYERS;
   }
 
   function refreshFirstSelect() {
@@ -411,6 +427,7 @@
   });
 
   $("addPlayer").onclick = function () {
+    if (nameInputs.length >= MAX_PLAYERS) return;
     addNameRow("");
     nameInputs[nameInputs.length - 1].focus();
   };
@@ -424,18 +441,25 @@
     state = { players: players, first: first, dir: direction, rounds: [] };
     cursor = { r: 0, s: 0 };
     undoStack = [];
+    redoStack = [];
+    orderCache = null;
     save();
     show("game");
     renderGame();
   };
 
   /* ---------- Game helpers ---------- */
-  function order() { // seat -> player index
-    var n = state.players.length, o = [];
-    for (var i = 0; i < n; i++) {
-      o.push((state.first + (state.dir === "down" ? i : n - i)) % n);
+  var orderCache = null;
+
+  function order() { // seat -> player index (cached; rebuilt when the game changes)
+    if (!orderCache) {
+      orderCache = [];
+      var n = state.players.length;
+      for (var i = 0; i < n; i++) {
+        orderCache.push((state.first + (state.dir === "down" ? i : n - i)) % n);
+      }
     }
-    return o;
+    return orderCache;
   }
 
   function seatOf(playerIdx) { return order().indexOf(playerIdx); }
@@ -479,10 +503,15 @@
     }
   }
 
+  function pushUndo(action) {
+    undoStack.push(action);
+    if (undoStack.length > MAX_UNDO) undoStack.shift();
+  }
+
   function commit(value) {
     var prev = getVal(cursor.r, cursor.s);
     setVal(cursor.r, cursor.s, value);
-    undoStack.push({ r: cursor.r, s: cursor.s, prev: prev, val: value });
+    pushUndo({ r: cursor.r, s: cursor.s, prev: prev, val: value });
     redoStack = [];
     $("scoreInput").value = "";
     advance();
@@ -563,6 +592,7 @@
     });
 
     $("redoBtn").disabled = redoStack.length === 0;
+    refreshQuickButtons();
   }
 
   $("scoreForm").addEventListener("submit", function (e) {
@@ -582,7 +612,11 @@
       return;
     }
     var num = parseFloat(raw);
-    if (isNaN(num)) { toast("Enter a number"); return; }
+    if (isNaN(num) || !/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(raw)) { toast("Enter a number"); return; }
+    if (num > MAX_SCORE || num < -MAX_SCORE) {
+      num = Math.max(-MAX_SCORE, Math.min(MAX_SCORE, num));
+      toast("Score limited to ±1,000,000");
+    }
     commit(Math.round(num * 100) / 100);
   });
 
@@ -590,12 +624,23 @@
     var prev = getVal(cursor.r, cursor.s);
     var base = (prev === null) ? 0 : prev;
     var val = Math.round((base + delta) * 100) / 100;
+    val = Math.max(-MAX_SCORE, Math.min(MAX_SCORE, val));
+    if (val === prev) return;
     setVal(cursor.r, cursor.s, val);
-    undoStack.push({ r: cursor.r, s: cursor.s, prev: prev, val: val });
+    pushUndo({ r: cursor.r, s: cursor.s, prev: prev, val: val });
     redoStack = [];
     $("scoreInput").value = String(val);
     save();
     renderGame();
+  }
+
+  function refreshQuickButtons() {
+    var v = getVal(cursor.r, cursor.s);
+    var base = (v === null) ? 0 : v;
+    Array.prototype.forEach.call(document.querySelectorAll("#scoreQuick button"), function (b) {
+      var next = base + parseFloat(b.dataset.delta);
+      b.disabled = next > MAX_SCORE || next < -MAX_SCORE;
+    });
   }
 
   Array.prototype.forEach.call(document.querySelectorAll("#scoreQuick button"), function (b) {
@@ -609,6 +654,7 @@
     var last = undoStack.pop();
     setVal(last.r, last.s, (last.prev === undefined) ? null : last.prev);
     redoStack.push(last);
+    if (redoStack.length > MAX_UNDO) redoStack.shift();
     cursor = { r: last.r, s: last.s };
     save();
     renderGame();
@@ -619,7 +665,7 @@
     if (!redoStack.length) return;
     var act = redoStack.pop();
     setVal(act.r, act.s, act.val);
-    undoStack.push(act);
+    pushUndo(act);
     cursor = { r: act.r, s: act.s };
     $("scoreInput").value = "";
     advance();
@@ -639,7 +685,10 @@
   function parseTime(str) {
     str = String(str).trim();
     var m = str.match(/^(\d+)\s*:\s*(\d{1,2})$/);
-    if (m) return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    if (m) {
+      if (parseInt(m[2], 10) > 59) return NaN;
+      return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    }
     if (/^\d+$/.test(str)) return parseInt(str, 10);
     return NaN;
   }
@@ -683,7 +732,12 @@
   function startTimer() {
     if (timer.mode !== "idle") return;
     var t = parseTime($("timerInput").value);
-    if (isNaN(t) || t <= 0) { toast("Enter a time like 1:00"); return; }
+    if (isNaN(t)) { toast("Enter a time like 1:00"); return; }
+    if (t > MAX_TIMER) {
+      t = MAX_TIMER;
+      $("timerInput").value = fmtTime(t);
+      toast("Timer limited to 6 hours");
+    }
     timer.total = t;
     timer.remaining = t;
     timer.lastTotal = t;
@@ -725,14 +779,14 @@
     if (timer.mode === "idle") {
       var t = parseTime($("timerInput").value);
       if (isNaN(t)) t = 60;
-      t = Math.max(0, t + sec);
+      t = Math.min(MAX_TIMER, Math.max(0, t + sec));
       $("timerInput").value = fmtTime(t);
       timer.total = t;
       timer.remaining = t;
     } else if (timer.mode === "running") {
-      timer.endAt += sec * 1000;
+      timer.endAt = Math.min(Date.now() + MAX_TIMER * 1000, timer.endAt + sec * 1000);
     } else { // paused or expired
-      timer.remaining = Math.max(0, timer.remaining + sec);
+      timer.remaining = Math.min(MAX_TIMER, Math.max(0, timer.remaining + sec));
       if (timer.mode === "expired" && timer.remaining > 0) timer.mode = "paused";
     }
     renderTimer();
@@ -792,6 +846,7 @@
     state = null;
     undoStack = [];
     redoStack = [];
+    orderCache = null;
     resetTimer();
     save();
     show("setup");
@@ -841,14 +896,46 @@
   addNameRow("");
   addNameRow("");
 
+  function validSavedState(s) {
+    if (!s || !Array.isArray(s.players) || s.players.length < 2) return false;
+    if (s.players.some(function (p) { return typeof p !== "string"; })) return false;
+    if (typeof s.first !== "number" || s.first < 0 || s.first >= s.players.length) return false;
+    if (s.dir !== "down" && s.dir !== "up") return false;
+    if (!Array.isArray(s.rounds)) return false;
+    for (var i = 0; i < s.rounds.length; i++) {
+      var row = s.rounds[i];
+      if (!Array.isArray(row) || row.length !== s.players.length) return false;
+      for (var j = 0; j < row.length; j++) {
+        if (row[j] !== null && typeof row[j] !== "number") return false;
+      }
+    }
+    return true;
+  }
+
+  function validCursor(c, s) {
+    return c && typeof c.r === "number" && c.r >= 0 &&
+           typeof c.s === "number" && c.s >= 0 && c.s < s.players.length;
+  }
+
+  function cleanActions(list, playersLen) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (a) {
+      return a && typeof a.r === "number" && a.r >= 0 &&
+             typeof a.s === "number" && a.s >= 0 && a.s < playersLen &&
+             (a.prev === null || typeof a.prev === "number") &&
+             typeof a.val === "number";
+    }).slice(-MAX_UNDO);
+  }
+
   var saved = load();
-  if (saved && saved.state && saved.state.players && saved.state.players.length >= 2) {
+  if (saved && validSavedState(saved.state)) {
     $("resumeWrap").classList.remove("hidden");
     $("resumeGame").onclick = function () {
       state = saved.state;
-      cursor = saved.cursor || { r: 0, s: 0 };
-      undoStack = saved.undo || [];
-      redoStack = saved.redo || [];
+      cursor = validCursor(saved.cursor, state) ? saved.cursor : { r: 0, s: 0 };
+      undoStack = cleanActions(saved.undo, state.players.length);
+      redoStack = cleanActions(saved.redo, state.players.length);
+      orderCache = null;
       show("game");
       renderGame();
     };
