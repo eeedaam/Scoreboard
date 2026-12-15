@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<title>Score Keeper</title>
+<title>🦥 Score Board</title>
 <style>
   :root {
     --bg: #0f172a;
@@ -116,6 +116,34 @@
   }
   .quick { display: flex; gap: 8px; margin-top: 10px; }
   .quick button { flex: 1; padding: 10px 0; font-weight: 600; }
+  .timer-row { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+  .timer-toggle { padding: 6px 14px; font-size: 1.05rem; border-radius: 999px; }
+  .timer-input {
+    font-size: 2.2rem;
+    font-weight: 800;
+    text-align: center;
+    padding: 10px;
+    border: 2px solid var(--accent);
+    background: var(--card-2);
+    color: var(--text);
+    border-radius: 12px;
+    width: 100%;
+  }
+  .timer-display {
+    font-size: 2.6rem;
+    font-weight: 800;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    padding: 4px 0;
+  }
+  .timer-display.expired { color: var(--danger); }
+  #timerPanel.expired { border: 2px solid var(--danger); animation: timerPulse 1.2s ease-in-out infinite; }
+  @keyframes timerPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, .45); }
+    50% { box-shadow: 0 0 0 10px rgba(248, 113, 113, 0); }
+  }
+  .timer-controls { display: flex; gap: 8px; margin-top: 10px; }
+  .timer-controls button { flex: 1; }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; padding: 4px 8px; }
   td { padding: 10px 8px; border-top: 1px solid #334155; font-size: 1rem; }
@@ -163,8 +191,8 @@
 <main>
   <!-- Setup -->
   <section id="setup">
-    <h1>🎯 Score Keeper</h1>
-    <p class="sub">Enter players, pick who starts, then just type scores.</p>
+    <h1>🦥 Score Board</h1>
+    <p class="sub">Add Players, select First Player and Turn Order, and Start Game to begin entering Scores.</p>
 
     <div class="card">
       <label class="field"><span>Players</span></label>
@@ -174,11 +202,11 @@
 
     <div class="card">
       <label class="field">
-        <span>First player</span>
+        <span>First Player</span>
         <select id="firstPlayer"></select>
       </label>
       <label class="field">
-        <span>Turn direction</span>
+        <span>Turn Order</span>
         <div class="seg" id="dirSeg">
           <button data-dir="down" class="on">⬇ Down the list</button>
           <button data-dir="up">⬆ Up the list</button>
@@ -200,13 +228,32 @@
       <div class="dir" id="dirLabel"></div>
     </div>
 
+    <div class="timer-row">
+      <button id="timerToggle" type="button" class="timer-toggle" aria-label="Timer">⏱</button>
+    </div>
+
+    <div id="timerPanel" class="card hidden">
+      <input id="timerInput" class="timer-input" type="text" inputmode="numeric" autocomplete="off"
+             value="1:00" aria-label="Timer time" />
+      <div id="timerDisplay" class="timer-display hidden">1:00</div>
+      <div class="timer-controls">
+        <button id="timerStart" type="button">⏱ Start</button>
+        <button id="timerPause" type="button" class="hidden">⏱ Pause</button>
+        <button id="timerEnd" type="button" class="hidden">⏱ End</button>
+      </div>
+      <div class="quick" id="timerQuick">
+        <button type="button" data-t="10">+10s</button>
+        <button type="button" data-t="30">+30s</button>
+      </div>
+    </div>
+
     <div class="card">
       <form class="score-form" id="scoreForm">
         <input id="scoreInput" type="text" inputmode="decimal" autocomplete="off"
                enterkeyhint="go" placeholder="score" aria-label="Score" />
         <button type="submit">Enter</button>
       </form>
-      <div class="quick">
+      <div class="quick" id="scoreQuick">
         <button type="button" data-delta="1">+1</button>
         <button type="button" data-delta="5">+5</button>
         <button type="button" data-delta="10">+10</button>
@@ -221,7 +268,7 @@
         </thead>
         <tbody id="totalsBody"></tbody>
       </table>
-      <p class="hint">Tap a player to enter or correct their score.</p>
+      <p class="hint">Tap a Player to correct their score.</p>
     </div>
 
     <div class="actions">
@@ -236,7 +283,6 @@
 
   <!-- Game over -->
   <section id="over" class="hidden">
-    <h1 style="text-align:center">🏁 Game over</h1>
     <div class="card winner" id="winnerCard"></div>
     <div class="card">
       <table>
@@ -425,12 +471,13 @@
 
   function selectPlayer(idx) {
     var s = seatOf(idx);
-    var r;
-    var row = state.rounds[cursor.r];
-    if (row && row[idx] !== null && row[idx] !== undefined) {
-      r = cursor.r; // edit their entry in the current round
-    } else {
-      r = 0; // their first missing slot (skipped hole or current round)
+    var r = -1, i;
+    // target their most recent score so an entry overwrites it
+    for (i = state.rounds.length - 1; i >= 0; i--) {
+      if (getVal(i, s) !== null) { r = i; break; }
+    }
+    if (r === -1) { // no scores yet: their first empty slot
+      r = 0;
       var guard = 0;
       while (getVal(r, s) !== null && guard++ < 1000) r++;
     }
@@ -509,7 +556,7 @@
     if (raw === "") toast("Skipped (0)");
   });
 
-  Array.prototype.forEach.call(document.querySelectorAll(".quick button"), function (b) {
+  Array.prototype.forEach.call(document.querySelectorAll("#scoreQuick button"), function (b) {
     b.addEventListener("click", function () {
       var inp = $("scoreInput");
       var cur = parseFloat(inp.value);
@@ -543,6 +590,135 @@
     renderGame();
   };
 
+  /* ---------- Timer ---------- */
+  var timer = { mode: "idle", total: 60, remaining: 60, endAt: 0, lastTotal: null, intId: null };
+
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  function parseTime(str) {
+    str = String(str).trim();
+    var m = str.match(/^(\d+)\s*:\s*(\d{1,2})$/);
+    if (m) return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    if (/^\d+$/.test(str)) return parseInt(str, 10);
+    return NaN;
+  }
+
+  function stopTick() {
+    if (timer.intId) { clearInterval(timer.intId); timer.intId = null; }
+  }
+
+  function tick() {
+    if (timer.mode !== "running") return;
+    timer.remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+    if (timer.remaining <= 0) {
+      timer.remaining = 0;
+      timer.mode = "expired";
+      stopTick();
+    }
+    renderTimer();
+  }
+
+  function startTimer() {
+    if (timer.mode !== "idle") return;
+    var t = parseTime($("timerInput").value);
+    if (isNaN(t) || t <= 0) { toast("Enter a time like 1:00"); return; }
+    timer.total = t;
+    timer.remaining = t;
+    timer.lastTotal = t;
+    timer.endAt = Date.now() + t * 1000;
+    timer.mode = "running";
+    stopTick();
+    timer.intId = setInterval(tick, 250);
+    renderTimer();
+  }
+
+  function pauseTimer() {
+    if (timer.mode !== "running") return;
+    timer.remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+    timer.mode = "paused";
+    stopTick();
+    renderTimer();
+  }
+
+  function continueTimer() {
+    if (timer.mode !== "paused") return;
+    timer.endAt = Date.now() + timer.remaining * 1000;
+    timer.mode = "running";
+    stopTick();
+    timer.intId = setInterval(tick, 250);
+    renderTimer();
+  }
+
+  function endTimer() {
+    stopTick();
+    timer.mode = "idle";
+    var def = (timer.lastTotal !== null) ? timer.lastTotal : 60;
+    timer.total = def;
+    timer.remaining = def;
+    $("timerInput").value = fmtTime(def);
+    renderTimer();
+  }
+
+  function addTime(sec) {
+    if (timer.mode === "idle") {
+      var t = parseTime($("timerInput").value);
+      if (isNaN(t)) t = 60;
+      t = Math.max(0, t + sec);
+      $("timerInput").value = fmtTime(t);
+      timer.total = t;
+      timer.remaining = t;
+    } else if (timer.mode === "running") {
+      timer.endAt += sec * 1000;
+    } else { // paused or expired
+      timer.remaining = Math.max(0, timer.remaining + sec);
+      if (timer.mode === "expired" && timer.remaining > 0) timer.mode = "paused";
+    }
+    renderTimer();
+  }
+
+  function renderTimer() {
+    var idle = timer.mode === "idle";
+    var expired = timer.mode === "expired";
+    var inp = $("timerInput");
+    var disp = $("timerDisplay");
+    inp.classList.toggle("hidden", !idle);
+    inp.disabled = !idle;
+    disp.classList.toggle("hidden", idle);
+    disp.textContent = fmtTime(timer.remaining);
+    disp.classList.toggle("expired", expired);
+    $("timerPanel").classList.toggle("expired", expired);
+    $("timerStart").classList.toggle("hidden", !idle);
+    $("timerPause").classList.toggle("hidden", expired);
+    $("timerPause").textContent = (timer.mode === "paused") ? "⏱ Continue" : "⏱ Pause";
+    $("timerEnd").classList.toggle("hidden", idle);
+  }
+
+  function resetTimer() {
+    stopTick();
+    timer.mode = "idle";
+    var def = (timer.lastTotal !== null) ? timer.lastTotal : 60;
+    timer.total = def;
+    timer.remaining = def;
+    $("timerInput").value = fmtTime(def);
+    renderTimer();
+  }
+
+  $("timerToggle").onclick = function () {
+    $("timerPanel").classList.toggle("hidden");
+  };
+  $("timerStart").onclick = startTimer;
+  $("timerPause").onclick = function () {
+    if (timer.mode === "paused") continueTimer(); else pauseTimer();
+  };
+  $("timerEnd").onclick = endTimer;
+  Array.prototype.forEach.call(document.querySelectorAll("#timerQuick button"), function (b) {
+    b.addEventListener("click", function () { addTime(parseInt(b.dataset.t, 10)); });
+  });
+
   $("endBtn").onclick = function () {
     if (!hasAnyEntry()) { toast("No scores entered yet"); return; }
     renderOver();
@@ -558,6 +734,7 @@
     state = null;
     undoStack = [];
     redoStack = [];
+    resetTimer();
     save();
     show("setup");
     $("resumeWrap").classList.add("hidden");
