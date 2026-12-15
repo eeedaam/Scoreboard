@@ -136,7 +136,28 @@
     font-variant-numeric: tabular-nums;
     padding: 4px 0;
   }
-  .timer-display.expired { color: var(--danger); }
+  .timer-display.expired {
+    color: #fff;
+    background: #b91c1c;
+    border-radius: 12px;
+    padding: 8px 12px;
+    margin: 4px auto;
+    width: fit-content;
+  }
+  .burst-emoji {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    font-size: 20px;
+    pointer-events: none;
+    z-index: 20;
+    animation: burst 1.5s ease-out forwards;
+  }
+  @keyframes burst {
+    0% { transform: translate(-50%, -50%) scale(.5); opacity: 1; }
+    70% { opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.4); opacity: 0; }
+  }
   #timerPanel.expired { border: 2px solid var(--danger); animation: timerPulse 1.2s ease-in-out infinite; }
   @keyframes timerPulse {
     0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, .45); }
@@ -618,8 +639,29 @@
       timer.remaining = 0;
       timer.mode = "expired";
       stopTick();
+      burstEmojis();
     }
     renderTimer();
+  }
+
+  function burstEmojis() {
+    var rect = $("timerPanel").getBoundingClientRect();
+    var emojis = ["⏰", "⏱", "⌛", "⏳"];
+    var count = 14;
+    for (var i = 0; i < count; i++) {
+      var el = document.createElement("div");
+      el.className = "burst-emoji";
+      el.textContent = emojis[i % emojis.length];
+      el.style.left = (rect.left + rect.width / 2) + "px";
+      el.style.top = (rect.top + rect.height / 2) + "px";
+      var angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      var dist = 130 + Math.random() * 170;
+      el.style.setProperty("--dx", (Math.cos(angle) * dist) + "px");
+      el.style.setProperty("--dy", (Math.sin(angle) * dist) + "px");
+      el.style.fontSize = (18 + Math.random() * 14) + "px";
+      document.body.appendChild(el);
+      setTimeout(function (e) { return function () { e.remove(); }; }(el), 1600);
+    }
   }
 
   function startTimer() {
