@@ -408,9 +408,7 @@
     input.addEventListener("input", function () {
       var clean = input.value.replace(/[^A-Za-z0-9 ]/g, "").slice(0, MAX_NAME);
       if (clean !== input.value) input.value = clean;
-      var wasDup = input.classList.contains("invalid");
       validateNames();
-      if (!wasDup && input.classList.contains("invalid")) toast("Name already in use");
     });
     row.appendChild(input);
     row.appendChild(del);
@@ -577,7 +575,7 @@
     for (var i = 0; i < n; i++) {
       if (!row || row[i] === null || row[i] === undefined) toGo++;
     }
-    $("roundLabel").textContent = "Round " + (cursor.r + 1) + " · " + toGo + " to go";
+    $("roundLabel").textContent = "Round " + (cursor.r + 1) + " · " + toGo + (toGo === 1 ? " turn left" : " turns left");
     $("currentName").textContent = state.players[playerIdx];
     $("dirLabel").textContent = state.dir === "down" ? "↻ clockwise (down the list)" : "↺ counter-clockwise (up the list)";
 
