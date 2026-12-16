@@ -298,9 +298,6 @@
       <button id="redoBtn" disabled>↪ Redo</button>
       <button id="endBtn" class="btn-danger">End game</button>
     </div>
-    <div class="actions">
-      <button id="newGameBtn" class="btn-ghost" style="flex:1">New game</button>
-    </div>
   </section>
 
   <!-- Game over -->
@@ -832,7 +829,6 @@
   });
 
   $("endBtn").onclick = function () {
-    if (!hasAnyEntry()) { toast("No scores entered yet"); return; }
     renderOver();
     save();
   };
@@ -852,7 +848,6 @@
     show("setup");
     $("resumeWrap").classList.add("hidden");
   }
-  $("newGameBtn").onclick = newGame;
   $("overNewBtn").onclick = newGame;
 
   /* ---------- Over screen ---------- */
