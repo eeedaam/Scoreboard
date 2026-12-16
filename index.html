@@ -363,6 +363,14 @@
   /* ---------- Setup screen ---------- */
   var nameInputs = [];
 
+  function isDuplicateName(self, value) {
+    var v = String(value).trim().toLowerCase();
+    if (!v) return false;
+    return nameInputs.some(function (i) {
+      return i !== self && i.value.trim().toLowerCase() === v;
+    });
+  }
+
   function addNameRow(value) {
     var row = document.createElement("div");
     row.className = "name-row";
@@ -386,6 +394,12 @@
     input.addEventListener("input", function () {
       var clean = input.value.replace(/[^A-Za-z ]/g, "").slice(0, MAX_NAME);
       if (clean !== input.value) input.value = clean;
+      if (isDuplicateName(input, clean)) {
+        input.value = input._lastValid || "";
+        toast("Name already in use");
+      } else {
+        input._lastValid = input.value;
+      }
       refreshFirstSelect();
     });
     row.appendChild(input);
@@ -431,7 +445,13 @@
   $("startGame").onclick = function () {
     var players = nameInputs
       .map(function (i, idx) { return i.value.trim() || ("Player " + (idx + 1)); })
-      .filter(function (n, idx, arr) { return arr.indexOf(n) === idx; });
+      .filter(function (n, idx, arr) {
+        var low = n.toLowerCase();
+        for (var k = 0; k < arr.length; k++) {
+          if (arr[k].toLowerCase() === low) return k === idx;
+        }
+        return true;
+      });
     if (players.length < 2) { toast("Add at least 2 players"); return; }
     var firstIdx = parseInt($("firstPlayer").value, 10) || 0;
     var first = Math.min(firstIdx, players.length - 1);
