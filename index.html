@@ -683,6 +683,7 @@
     redoStack.push(last);
     if (redoStack.length > MAX_UNDO) redoStack.shift();
     cursor = { r: last.r, s: last.s };
+    $("scoreInput").value = "";
     save();
     renderGame();
     toast("Undone");
