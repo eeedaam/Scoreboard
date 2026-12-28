@@ -488,7 +488,7 @@
     var old=null;try{old=JSON.parse(localStorage.getItem(LAST_PLAYERS)||"null");}catch(e){}var used=[];
     var animals=players.map(function(name,i){var match=old&&old.find(function(p){return p.name.toLowerCase()===name.toLowerCase()&&used.indexOf(p.animal)<0;});var pool=ANIMALS.filter(function(a){return used.indexOf(a)<0;});var a=match?match.animal:pool[Math.floor(Math.random()*pool.length)];used.push(a);return a;});
     state = { players: players, animals:animals, first: first, dir: direction, rounds: [] };
-    try{localStorage.setItem(LAST_PLAYERS,JSON.stringify(players.map(function(name,i){return{name:name,animal:animals[i]};}));}catch(e){}
+    try{localStorage.setItem(LAST_PLAYERS,JSON.stringify(players.map(function(name,i){return{name:name,animal:animals[i]};})));}catch(e){}
     cursor = { r: 0, s: 0 };
     undoStack = [];
     redoStack = [];
