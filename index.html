@@ -19,6 +19,8 @@
     --muted: #94a3b8;
     --danger: #f87171;
   }
+  :root[data-theme="light"] {--bg:#f3f6fb;--card:#fff;--card-2:#edf2f8;--accent:#0284c7;--accent-2:#6366f1;--good:#059669;--text:#172033;--muted:#64748b;--danger:#dc2626;}
+
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; }
   body {
@@ -39,9 +41,11 @@
   .sub { color: var(--muted); font-size: .9rem; margin: 0 0 16px; }
   .card {
     background: var(--card);
-    border-radius: 14px;
-    padding: 14px;
+    border-radius: 18px;
+    padding: 16px;
     margin-bottom: 14px;
+    border:1px solid #334155;
+    box-shadow:0 10px 28px rgba(0,0,0,.12);
   }
   label.field { display: block; margin-bottom: 10px; }
   label.field span { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 4px; }
@@ -208,11 +212,14 @@
   .winner { text-align: center; }
   .winner .name { font-size: 1.8rem; font-weight: 800; color: var(--good); }
   .winner .score { color: var(--muted); margin-top: 4px; }
+  .settings-gear{position:fixed;z-index:30;top:calc(10px + env(safe-area-inset-top));right:max(12px,calc((100vw - 480px)/2 + 12px));width:42px;height:42px;padding:0;border:1px solid #334155;border-radius:14px;background:var(--card);font-size:1.2rem;box-shadow:0 8px 24px #0002}.settings-panel{position:fixed;z-index:31;top:calc(60px + env(safe-area-inset-top));right:max(12px,calc((100vw - 480px)/2 + 12px));width:250px;background:var(--card);border:1px solid #334155;border-radius:16px;padding:16px;box-shadow:0 18px 48px #0004}.animal{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9px;background:var(--card-2);margin-right:6px;vertical-align:middle}.name-row{align-items:center}.drag-handle{padding:8px 3px;color:var(--muted);cursor:grab}.round-audit{padding:14px;border-radius:15px;margin:10px 0;background:var(--card-2);border:1px solid #334155}.round-audit h3{font-size:.9rem;margin:0 0 10px;color:var(--muted)}.round-audit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.round-player{padding:9px;border-radius:10px;background:var(--card)}.rp-name{font-size:.8rem;color:var(--muted)}.rp-score{font-size:1.1rem;font-weight:750;margin-top:3px}.audit-toggle{display:flex;gap:9px;align-items:center;margin:4px 0 12px;color:var(--muted)}
 </style>
 </head>
 <body>
 <main>
   <!-- Setup -->
+  <button id="settingsGear" class="settings-gear" type="button" aria-label="Settings">⚙</button>
+  <div id="settingsPanel" class="settings-panel hidden"><strong>Appearance</strong><div class="seg" id="themeSeg"><button type="button" data-theme="light">Light</button><button type="button" data-theme="dark">Dark</button></div></div>
   <section id="setup">
     <h1>🦥 Score Board</h1>
     <p class="sub">Add Players, select First Player and Turn Order, and Start Game to begin entering Scores.</p>
@@ -311,6 +318,8 @@
         <tbody id="finalBody"></tbody>
       </table>
     </div>
+    <label class="audit-toggle"><input type="checkbox" id="auditToggle"> Show scores by round</label>
+    <div id="roundAudit" class="hidden"></div>
     <button id="backBtn" class="btn-ghost" style="width:100%; margin-bottom:10px">↩ Back to game</button>
     <button id="overNewBtn" class="btn-primary">New game</button>
   </section>
@@ -321,6 +330,8 @@
 <script>
 (function () {
   var STORE = "scorekeeper.state.v2";
+  var LAST_PLAYERS = "scorekeeper.lastPlayers.v1";
+  var ANIMALS = ["🦊","🐻","🐼","🐨","🐯","🦁","🐸","🐵","🐧","🦉","🦄","🐙","🦖","🐬","🦋","🐢","🦝","🦓","🦒","🦦"];
   var MAX_PLAYERS = 20;
   var MAX_SCORE = 1000000;
   var MAX_TIMER = 21600; // 6 hours in seconds
@@ -334,6 +345,10 @@
   var $ = function (id) { return document.getElementById(id); };
   var screens = { setup: $("setup"), game: $("game"), over: $("over") };
 
+  function applyTheme(value){var t=value==="light"?"light":"dark";document.documentElement.setAttribute("data-theme",t);Array.prototype.forEach.call($("themeSeg").children,function(b){b.classList.toggle("on",b.dataset.theme===t);});try{localStorage.setItem("scorekeeper.theme",t);}catch(e){}}
+  $("settingsGear").onclick=function(){$("settingsPanel").classList.toggle("hidden");};
+  $("themeSeg").onclick=function(e){var b=e.target.closest("button[data-theme]");if(b)applyTheme(b.dataset.theme);};
+  document.addEventListener("click",function(e){if(!e.target.closest("#settingsPanel")&&!e.target.closest("#settingsGear"))$("settingsPanel").classList.add("hidden");});
   function show(name) {
     for (var k in screens) screens[k].classList.toggle("hidden", k !== name);
   }
@@ -388,6 +403,8 @@
   function addNameRow(value) {
     var row = document.createElement("div");
     row.className = "name-row";
+    row.draggable = true;
+    var handle=document.createElement("span");handle.className="drag-handle";handle.textContent="⠿";handle.title="Drag to reorder";
     var input = document.createElement("input");
     input.type = "text";
     input.placeholder = "Player " + (nameInputs.length + 1);
@@ -410,8 +427,12 @@
       if (clean !== input.value) input.value = clean;
       validateNames();
     });
-    row.appendChild(input);
+    row.appendChild(handle);row.appendChild(input);
     row.appendChild(del);
+    row.addEventListener("dragstart",function(e){e.dataTransfer.setData("text/plain",String(nameInputs.indexOf(input)));row.style.opacity=".4";});
+    row.addEventListener("dragend",function(){row.style.opacity="1";});
+    row.addEventListener("dragover",function(e){e.preventDefault();});
+    row.addEventListener("drop",function(e){e.preventDefault();var from=Number(e.dataTransfer.getData("text/plain")),to=nameInputs.indexOf(input);if(from<0||from>=nameInputs.length||from===to)return;var moved=nameInputs.splice(from,1)[0];nameInputs.splice(to,0,moved);nameInputs.forEach(function(x){$("nameList").appendChild(x.parentNode);});refreshFirstSelect();$("firstPlayer").value="0";});
     $("nameList").appendChild(row);
     nameInputs.push(input);
     refreshFirstSelect();
@@ -432,7 +453,7 @@
       opt.textContent = input.value.trim() || ("Player " + (idx + 1));
       sel.appendChild(opt);
     });
-    if (prev && Number(prev) < nameInputs.length) sel.value = prev;
+    if (prev && Number(prev) < nameInputs.length) sel.value = prev; else sel.value = "0";
     validateNames();
   }
 
@@ -464,7 +485,10 @@
     if (dup) { toast("Duplicate player name"); return; }
     var firstIdx = parseInt($("firstPlayer").value, 10) || 0;
     var first = Math.min(firstIdx, players.length - 1);
-    state = { players: players, first: first, dir: direction, rounds: [] };
+    var old=null;try{old=JSON.parse(localStorage.getItem(LAST_PLAYERS)||"null");}catch(e){}var used=[];
+    var animals=players.map(function(name,i){var match=old&&old.find(function(p){return p.name.toLowerCase()===name.toLowerCase()&&used.indexOf(p.animal)<0;});var pool=ANIMALS.filter(function(a){return used.indexOf(a)<0;});var a=match?match.animal:pool[Math.floor(Math.random()*pool.length)];used.push(a);return a;});
+    state = { players: players, animals:animals, first: first, dir: direction, rounds: [] };
+    try{localStorage.setItem(LAST_PLAYERS,JSON.stringify(players.map(function(name,i){return{name:name,animal:animals[i]};}));}catch(e){}
     cursor = { r: 0, s: 0 };
     undoStack = [];
     redoStack = [];
@@ -577,7 +601,7 @@
       if (!row || row[i] === null || row[i] === undefined) toGo++;
     }
     $("roundLabel").textContent = "Round " + (cursor.r + 1) + " · " + toGo + (toGo === 1 ? " turn left" : " turns left");
-    $("currentName").textContent = state.players[playerIdx];
+    $("currentName").innerHTML="";var ani=document.createElement("span");ani.className="animal";ani.textContent=(state.animals||[])[playerIdx]||"🎲";$("currentName").appendChild(ani);$("currentName").appendChild(document.createTextNode(state.players[playerIdx]));
     $("dirLabel").textContent = state.dir === "down" ? "↻ clockwise (down the list)" : "↺ counter-clockwise (up the list)";
 
     var any = hasAnyEntry();
@@ -606,7 +630,7 @@
       badge.className = "badge";
       badge.textContent = String(pos + 1);
       tdP.appendChild(badge);
-      tdP.appendChild(document.createTextNode(" " + state.players[i]));
+      var animal=document.createElement("span");animal.className="animal";animal.textContent=(state.animals||[])[i]||"🎲";tdP.appendChild(animal);tdP.appendChild(document.createTextNode(state.players[i]));
       if (leaders.indexOf(i) !== -1) tdP.appendChild(document.createTextNode(" 👑"));
 
       var tdT = document.createElement("td");
@@ -683,7 +707,8 @@
     redoStack.push(last);
     if (redoStack.length > MAX_UNDO) redoStack.shift();
     cursor = { r: last.r, s: last.s };
-    $("scoreInput").value = "";
+    var restored=(last.prev===null||last.prev===undefined)?0:last.prev;
+    $("scoreInput").value=String(restored);
     save();
     renderGame();
     toast("Undone");
@@ -915,15 +940,21 @@
       });
       body.appendChild(tr);
     });
+    renderRoundAudit();$("auditToggle").checked=false;$("roundAudit").classList.add("hidden");
     show("over");
   }
+  function renderRoundAudit(){var wrap=$("roundAudit");wrap.innerHTML="";state.rounds.forEach(function(round,ri){var card=document.createElement("section");card.className="round-audit";var h=document.createElement("h3");h.textContent="ROUND "+(ri+1);card.appendChild(h);var grid=document.createElement("div");grid.className="round-audit-grid";state.players.forEach(function(name,pi){var item=document.createElement("div");item.className="round-player";var nm=document.createElement("div");nm.className="rp-name";nm.textContent=((state.animals||[])[pi]||"🎲")+" "+name;var score=document.createElement("div");score.className="rp-score";score.textContent=String(round&&typeof round[pi]==="number"?round[pi]:0);item.appendChild(nm);item.appendChild(score);grid.appendChild(item);});card.appendChild(grid);wrap.appendChild(card);});if(!state.rounds.length)wrap.textContent="No rounds recorded.";}
+  $("auditToggle").onchange=function(){$("roundAudit").classList.toggle("hidden",!this.checked);};
 
   /* ---------- Init ---------- */
   addNameRow("");
   addNameRow("");
+  try{applyTheme(localStorage.getItem("scorekeeper.theme")||"dark");}catch(e){applyTheme("dark");}
+  try{var last=JSON.parse(localStorage.getItem(LAST_PLAYERS)||"null");if(Array.isArray(last)&&last.length>=2){$("nameList").innerHTML="";nameInputs=[];last.slice(0,MAX_PLAYERS).forEach(function(p){addNameRow(p.name||"");});}}catch(e){}
 
   function validSavedState(s) {
     if (!s || !Array.isArray(s.players) || s.players.length < 2) return false;
+    if(!Array.isArray(s.animals)||s.animals.length!==s.players.length)s.animals=s.players.map(function(_,i){return ANIMALS[i%ANIMALS.length];});
     if (s.players.some(function (p) { return typeof p !== "string"; })) return false;
     if (typeof s.first !== "number" || s.first < 0 || s.first >= s.players.length) return false;
     if (s.dir !== "down" && s.dir !== "up") return false;
